@@ -1,0 +1,14 @@
+# 密钥文件，绝对不要提交到 git
+.env
+
+# Python 运行产生的缓存
+__pycache__/
+*.pyc
+.venv/
+.ruff_cache/
+
+# IDE 配置和打包产物
+.idea/
+dist/
+build/
+*.spec
