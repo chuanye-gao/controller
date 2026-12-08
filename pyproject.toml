@@ -1,12 +1,14 @@
 [project]
 name = "controller"
 version = "0.1.0"
-description = "Add your description here"
+description = "A terminal agent that reads, writes, searches, and runs commands in the project you launch it from"
 readme = "README.md"
 requires-python = ">=3.14"
+keywords = ["agent", "cli", "deepseek", "llm", "tool-calling"]
 dependencies = [
     "httpx2>=2.18.0",
     "openai>=3.65.0",
+    "prompt-toolkit>=3.0.53",
     "pyinstaller>=6.22.3",
     "python-dotenv>=1.2.4",
     "rich>=15.0.0",
