@@ -40,6 +40,7 @@ _GLYPHS_SOURCE = {
     "think": ("✻", "*"),
     "tool": ("⚙", ">"),
     "ok": ("✓", "+"),
+    "warn": ("⚠", "!"),
     "bad": ("✗", "x"),
     "arrow": ("▸", ">"),
     "prompt": ("❯", ">"),
@@ -220,6 +221,15 @@ def _brief(name: str, arguments: str) -> str:
     if name == "write_file":
         content = data.get("content") or ""
         return f"{data.get('path', '')} ({len(content)} chars)"
+    if name == "edit_file":
+        before = len(data.get("old_string") or "")
+        after = len(data.get("new_string") or "")
+        return f"{data.get('path', '')}  ({before} -> {after} chars)"
+    if name == "search_text":
+        suffix = f"  in {data['glob']}" if data.get("glob") else ""
+        return f"/{_clip(str(data.get('pattern', '')), 60)}/{suffix}"
+    if name == "list_files":
+        return f"{data.get('path', '.')}  {data.get('pattern', '*')}"
     if name == "run_command":
         return f"$ {_clip(str(data.get('command', '')), 80)}"
     if name == "web_search":
@@ -242,43 +252,57 @@ def tool_start(name: str, arguments: str) -> None:
         pass
 
 
-def _verdict(name: str, result: str) -> tuple[str, bool]:
-    """Summarize a tool result and decide whether it failed.
+OK, WARN, BAD = "ok", "warn", "bad"
 
-    run_tool already turned exceptions into text, so this only reads strings.
+
+def _verdict(name: str, result: str) -> tuple[str, str]:
+    """Summarize a tool result and classify it: OK, WARN or BAD.
+
+    run_tool already turned failures into text, so this only reads strings.
+    WARN exists for results that succeeded but should not be trusted as complete -
+    a truncated read is how a file gets silently overwritten with its own prefix.
     """
     result = (result or "").strip()
     if not result:
-        return "(no output)", False
+        return "(no output)", OK
 
     first = result.splitlines()[0]
 
     if result.startswith((TIMEOUT_PREFIX, UNRUNNABLE_PREFIX)):
-        return _clip(first, 80), True
+        return _clip(first, 80), BAD
 
     if name == "run_command":
         for line in result.splitlines():
             if line.startswith(EXIT_CODE_PREFIX):
                 code = line[len(EXIT_CODE_PREFIX) :].strip()
-                return f"exit {code}", code != "0"
-        return _clip(first, 80), True
+                return f"exit {code}", BAD if code != "0" else OK
+        return _clip(first, 80), BAD
 
     if result.startswith(ERROR_PREFIX) or first.startswith(FAILURE_PREFIX):
-        return _clip(first, 80), True
+        return _clip(first, 80), BAD
 
     if name == "read_file":
-        return f"read {len(result)} chars", False
+        if "TRUNCATED" in result:
+            return f"read {len(result)} chars (truncated)", WARN
+        return f"read {len(result)} chars", OK
 
-    return _clip(first, 80), False
+    return _clip(first, 80), OK
+
+
+_VERDICT_LOOK = {
+    OK: ("ok", "dim"),
+    WARN: ("warn", "yellow"),
+    BAD: ("bad", "red"),
+}
 
 
 def tool_done(name: str, result: str, elapsed: float) -> None:
     try:
-        summary, failed = _verdict(name, result)
+        summary, status = _verdict(name, result)
+        symbol, style = _VERDICT_LOOK.get(status, _VERDICT_LOOK[OK])
         console.print(
-            f"    {glyph('bad') if failed else glyph('ok')} {summary}"
-            f"  ·  {_secs(elapsed)}",
-            style="red" if failed else "dim",
+            f"    {glyph(symbol)} {summary}  ·  {_secs(elapsed)}",
+            style=style,
             markup=False,
             highlight=False,
             soft_wrap=True,
